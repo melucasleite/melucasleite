@@ -1,5 +1,5 @@
 <div align="center">
-  <a href="https://www.lucasleite.us"><img src="assets/terminal.svg" alt="Green-phosphor terminal: LUCAS CRAFTS LLC TERMLINK. LUCAS LEITE banner and neofetch next to a pixel-art hexapod spider robot: mechatronics engineer turned principal software engineer." width="100%"></a>
+  <a href="https://www.lucasleite.us"><img src="assets/terminal.svg" alt="Green-phosphor terminal: LUCAS CRAFTS LLC TERMLINK. LUCAS LEITE banner and neofetch next to an isometric pixel-art hexapod spider robot: mechatronics engineer turned principal software engineer." width="100%"></a>
 </div>
 
 ### `❯ cat about.txt`

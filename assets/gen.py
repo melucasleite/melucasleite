@@ -3,6 +3,7 @@
     python gen.py assets/terminal.svg      (needs: pip install pyfiglet)
 """
 
+import math
 import sys
 from html import escape
 from pathlib import Path
@@ -39,59 +40,105 @@ banner = [
 BW = max(len(l) for l in banner)
 banner = [l.ljust(BW) for l in banner]
 
-# Hexapod spider robot seen from above, drawn as pixel art. Only the left half
-# is authored; each row is mirrored.
+# Hexapod spider robot in isometric view, as pixel art. The robot is modelled in
+# 3D out of boxes and limbs, then projected 2:1 onto the pixel grid with a depth
+# buffer. x runs down-right, y down-left, z up; the camera sees +x, +y and +z.
 #   @ eyes (pulse)   * brightest   # phosphor   o mid   : dim   (space) off
-ROBOT_HALF = """\
- *
- ##                #
- ##                ##
-  ##             #####
-  ##            #ooooo
-   ##           #:::::
-   ##           #::@@:
-   ###          #@:@@:
-   #*#          #:::::
-   ####         ######
-      ###      #oooooo
-       ########o::::::
-         ###o##o::oooo
-           ####o::::::
-              #o::oooo
-              #o::::::
-              #o::::::
-              #o::::##
-   ###ooooo####o:::#**
-*###*#######o##o:::#**
-   ###ooooo####o:::#**
-              #o::::##
-              #o::::::
-              #o::::::
-              #o::oooo
-           ####o::::::
-         ###o##o::oooo
-       ########o::::::
-      ###      #oooooo
-   ####         ######
-   #*#           #o:::
-   ###           #o:::
-   ##             #ooo
-   ##              ###
-  ##
-  ##
- ##
- ##
- *"""
+ISO = 1.08  # model units -> pixels
+PX = 5  # robot pixel size
+GAP = 2.0  # depth step that earns a dark outline
+BL, BW, Z0, Z1 = 17, 5, 5.5, 10  # chassis: length, half width, floor, roof
+LEGS = ((2, -5), (8.5, 0), (15, 5))  # hip x, how far the foot sweeps fore/aft
+CORE = (8.5, 0, Z1 + 1.5)
+
+buf = {}  # (col, row) -> (depth, char, part)
+part = "body"
 
 
-def mirror(row, width=22):
-    row = row.ljust(width)[:width]
-    return row + row[::-1]
+def put(x, y, z, ch):
+    key = (math.floor(x - y), math.floor((x + y) / 2 - z))
+    d = x + y + z
+    if key not in buf or buf[key][0] <= d:
+        buf[key] = (d, ch, part)
 
 
-robot = [mirror(r) for r in ROBOT_HALF.splitlines()]
-ROBOT_COLS = len(robot[0])
-PX = 7  # robot pixel size
+def spread(a, b, step):
+    n = max(1, round((b - a) / step))
+    return [a + (i + 0.5) * (b - a) / n for i in range(n)]
+
+
+def box(x0, x1, y0, y1, z0, z1, top="#", left="o", right=":", step=0.25):
+    """Axis-aligned box; each visible face takes a char or a function of its own coordinates."""
+    xs, ys, zs = (spread(a * ISO, b * ISO, step) for a, b in ((x0, x1), (y0, y1), (z0, z1)))
+    pick = lambda f, u, v: f(u / ISO, v / ISO) if callable(f) else f
+    for x in xs:
+        for y in ys:
+            put(x, y, z1 * ISO - 1e-3, pick(top, x, y))
+        for z in zs:
+            put(x, y1 * ISO - 1e-3, z, pick(left, x, z))
+    for y in ys:
+        for z in zs:
+            put(x1 * ISO - 1e-3, y, z, pick(right, y, z))
+
+
+def limb(a, b, th):
+    n = max(1, int(math.dist(a, b) * ISO / 0.25))
+    for i in range(n + 1):
+        x, y, z = (a[k] + (b[k] - a[k]) * i / n for k in range(3))
+        h = th / 2
+        box(x - h, x + h, y - h, y + h, z - h, z + h, "#", "#", "o", step=0.34)
+
+
+def leg(x, side, sweep):
+    global part
+    part = f"leg{x}{side}"
+    hip = (x, side * (BW - 0.5), 8)
+    knee = (x + sweep * 0.45, side * (BW + 6.5), 13.5)
+    foot = (x + sweep, side * (BW + 10), 0.5)
+    limb(hip, knee, 1.0)
+    limb(knee, foot, 0.9)
+    k = 0.9
+    box(knee[0] - k, knee[0] + k, knee[1] - k, knee[1] + k, knee[2] - k, knee[2] + k, "*", "#", "o")
+    box(foot[0] - 0.8, foot[0] + 0.8, foot[1] - 0.8, foot[1] + 0.8, 0, 1, "*", "#", "o")
+
+
+# chassis: rimmed roof, vented flank
+roof = lambda x, y: "#" if min(x, BL - x, BW - abs(y)) < 1 else "o"
+flank = lambda x, z: ":" if Z0 + 0.8 <= z <= Z1 - 1 and 2 < x < BL - 2 and int(x) % 3 == 1 else "o"
+box(0, BL, -BW, BW, Z0, Z1, roof, flank, ":")
+box(CORE[0] - 2.5, CORE[0] + 2.5, -2.5, 2.5, Z1, CORE[2], "*", "#", "o")
+# head, eyes on the front face
+face = lambda y, z: "@" if 7.2 < z < 9 and 0.9 < abs(y) < 2.7 else ":"
+box(BL, BL + 4.5, -3.4, 3.4, Z0 + 0.5, Z1 - 0.5, "#", "o", face)
+for hip_x, sweep in LEGS:
+    leg(hip_x, -1, sweep)
+    leg(hip_x, 1, sweep)
+
+# a dark gap wherever a nearer part overlaps a farther one, so the legs read
+# against the chassis instead of melting into it; then drop orphaned pixels
+around = lambda c, r: ((c + 1, r), (c - 1, r), (c, r + 1), (c, r - 1))
+cut = {
+    q
+    for (c, r), (d, _, p) in buf.items()
+    for q in around(c, r)
+    if q in buf and buf[q][2] != p and buf[q][0] < d - GAP
+}
+buf = {k: v for k, v in buf.items() if k not in cut}
+buf = {
+    (c, r): v
+    for (c, r), v in buf.items()
+    if any((c + dc, r + dr) in buf for dc in (-1, 0, 1) for dr in (-1, 0, 1) if dc or dr)
+}
+
+COL0, ROW0 = min(c for c, _ in buf), min(r for _, r in buf)
+ROBOT_COLS = max(c for c, _ in buf) - COL0 + 1
+robot = [
+    "".join(buf[(c, r)][1] if (c, r) in buf else " " for c in range(COL0, COL0 + ROBOT_COLS))
+    for r in range(ROW0, max(r for _, r in buf) + 1)
+]
+# where the core lands on the sprite, in robot pixels
+CORE_COL = (CORE[0] - CORE[1]) * ISO - COL0
+CORE_ROW = ((CORE[0] + CORE[1]) / 2 - CORE[2]) * ISO - ROW0
 
 info = [
     ("title", "LUCAS@LEITE"),
@@ -225,7 +272,7 @@ parts.append(
 )
 parts.append(
     f'<g opacity="0">{appear(rt)}'
-    f'<circle cx="{PAD_X + ROBOT_COLS * PX / 2:.1f}" cy="{robot_top + len(robot) * PX / 2:.1f}" r="{PX * 2.6:.1f}" fill="{C["hi"]}" opacity="0.18">'
+    f'<circle cx="{PAD_X + CORE_COL * PX:.1f}" cy="{robot_top + CORE_ROW * PX:.1f}" r="{PX * 3.6:.1f}" fill="{C["hi"]}" opacity="0.18">'
     f'<animate attributeName="opacity" values="0.05;0.35;0.05" dur="2.4s" begin="{rt:.2f}s" repeatCount="indefinite"/></circle></g>'
 )
 
@@ -265,7 +312,7 @@ W = int(PAD_X * 2 + max(BW, len(tag), (info_x - PAD_X) / CW + KEY_W + 42) * CW)
 H = int(y + BEZEL + 10)
 SW, SH = W - 2 * BEZEL, H - 2 * BEZEL
 
-svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Green-phosphor terminal: LUCAS CRAFTS LLC TERMLINK. figlet LUCAS LEITE, then neofetch next to a pixel-art hexapod spider robot: mechatronics engineer turned principal software engineer; Elixir, TypeScript, Python, C++, Swift.">
+svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Green-phosphor terminal: LUCAS CRAFTS LLC TERMLINK. figlet LUCAS LEITE, then neofetch next to an isometric pixel-art hexapod spider robot: mechatronics engineer turned principal software engineer; Elixir, TypeScript, Python, C++, Swift.">
   <defs>
     <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">
       <feGaussianBlur stdDeviation="2.2" result="b"/>
