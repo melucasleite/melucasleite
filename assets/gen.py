@@ -39,64 +39,64 @@ banner = [
 BW = max(len(l) for l in banner)
 banner = [l.ljust(BW) for l in banner]
 
-# Retro-futurist tin robot, drawn as pixel art. Only the left half is authored;
-# each row is mirrored, then the asymmetric details are stamped on top.
-#   @ brightest   # phosphor   o mid   : dim   (space) off
+# Hexapod spider robot seen from above, drawn as pixel art. Only the left half
+# is authored; each row is mirrored.
+#   @ eyes (pulse)   * brightest   # phosphor   o mid   : dim   (space) off
 ROBOT_HALF = """\
-               @
-              @@
-               @
-               #
-               #
-          ######
-        ##oooooo
-       #oo:::::o
-       #o::::::o
-     ###o:@@@::o
-     #:#o:@@@::o
-     ###o::::::o
-       #o:#:#:#o
-       #o:#:#:#o
-       #oo:::::o
-        ##oooooo
-          ######
-           #oooo
-     ###########
-    #oo#ooooooooo
-   #oo#:::::::::o
-   #o# #:@@:::@@o
-   #o# #::::::::o
-   #o# #:ooooooo:
-   #o# #:o:::::o:
-   #o# #:ooooooo:
-   #o# #::::::::o
-  ##o## #oooooooo
-  #: :#  #######
-  #: :#   #oo# o
-          #oo#
-          ####
-          #oo#
-          #oo#
-       #######
-      ########"""
+ *
+ ##                #
+ ##                ##
+  ##             #####
+  ##            #ooooo
+   ##           #:::::
+   ##           #::@@:
+   ###          #@:@@:
+   #*#          #:::::
+   ####         ######
+      ###      #oooooo
+       ########o::::::
+         ###o##o::oooo
+           ####o::::::
+              #o::oooo
+              #o::::::
+              #o::::::
+              #o::::##
+   ###ooooo####o:::#**
+*###*#######o##o:::#**
+   ###ooooo####o:::#**
+              #o::::##
+              #o::::::
+              #o::::::
+              #o::oooo
+           ####o::::::
+         ###o##o::oooo
+       ########o::::::
+      ###      #oooooo
+   ####         ######
+   #*#           #o:::
+   ###           #o:::
+   ##             #ooo
+   ##              ###
+  ##
+  ##
+ ##
+ ##
+ *"""
 
 
-def mirror(row, width=16):
+def mirror(row, width=22):
     row = row.ljust(width)[:width]
     return row + row[::-1]
 
 
 robot = [mirror(r) for r in ROBOT_HALF.splitlines()]
-# dials on the chest panel and a rivet line: break the symmetry a little
-for r, c, ch in [(24, 13, "@"), (24, 18, "#"), (24, 19, "#"), (23, 16, "@"), (25, 16, "@")]:
-    robot[r] = robot[r][:c] + ch + robot[r][c + 1 :]
 ROBOT_COLS = len(robot[0])
 PX = 7  # robot pixel size
 
 info = [
     ("title", "LUCAS@LEITE"),
     ("rule", "=" * 11),
-    ("OS", "CONTROL & AUTOMATION ENGINEER -> SOFTWARE"),
+    ("OS", "MECHATRONICS ENGINEER -> SOFTWARE"),
     ("HOST", "ORLANDO, FL"),
     ("UPTIME", "13 YEARS SHIPPING (SINCE 2013)"),
     ("ROLE", "PRINCIPAL SOFTWARE ENGINEER"),
@@ -145,7 +145,7 @@ def prompt(cmd, begin, cid):
 
 
 # header, Fallout-terminal style
-parts.append(line("LEITE INDUSTRIES (TM) TERMLINK PROTOCOL", PAD_X, y, C["fg"], t))
+parts.append(line("LUCAS CRAFTS LLC TERMLINK PROTOCOL", PAD_X, y, C["fg"], t))
 y += LH
 t += 0.25
 t = prompt("LOGON LUCAS", t, "c0")
@@ -188,7 +188,7 @@ for row in banner:
     )
     y += LH
     t += 0.07
-tag = "CONTROL & AUTOMATION ENGINEER  //  PRINCIPAL SOFTWARE ENGINEER  //  BUILDER OF WEIRD THINGS"
+tag = "MECHATRONICS ENGINEER  //  PRINCIPAL SOFTWARE ENGINEER"
 parts.append(line(tag, PAD_X, y + 4, C["mid"], t + 0.1))
 y += LH * 2
 t += 0.8
@@ -203,7 +203,7 @@ robot_top = block_top + max(0, (info_h - robot_h) // 2)
 info_x = PAD_X + ROBOT_COLS * PX + 40
 val_x = info_x + KEY_W * CW
 
-shade = {"@": C["hi"], "#": C["fg"], "o": C["mid"], ":": C["dim"]}
+shade = {"@": C["hi"], "*": C["hi"], "#": C["fg"], "o": C["mid"], ":": C["dim"]}
 rt = t
 eyes = []
 PX_X = lambda c: PAD_X + c * PX
@@ -218,14 +218,14 @@ for r, row in enumerate(robot):
             )
     parts.append(f'<g opacity="0">{appear(rt, 0.05)}{"".join(rects)}</g>')
     rt += 0.035
-# antenna + eyes pulse once the robot is drawn
+# eyes + core pulse once the robot is drawn
 parts.append(
     f'<g fill="#ffffff" opacity="0">'
     f'<animate attributeName="opacity" values="0;0.55;0" dur="2.4s" begin="{rt:.2f}s" repeatCount="indefinite"/>{"".join(eyes)}</g>'
 )
 parts.append(
     f'<g opacity="0">{appear(rt)}'
-    f'<circle cx="{PAD_X + 16 * PX}" cy="{robot_top + 1.5 * PX}" r="{PX * 2.6}" fill="{C["hi"]}" opacity="0.18">'
+    f'<circle cx="{PAD_X + ROBOT_COLS * PX / 2:.1f}" cy="{robot_top + len(robot) * PX / 2:.1f}" r="{PX * 2.6:.1f}" fill="{C["hi"]}" opacity="0.18">'
     f'<animate attributeName="opacity" values="0.05;0.35;0.05" dur="2.4s" begin="{rt:.2f}s" repeatCount="indefinite"/></circle></g>'
 )
 
@@ -265,7 +265,7 @@ W = int(PAD_X * 2 + max(BW, len(tag), (info_x - PAD_X) / CW + KEY_W + 42) * CW)
 H = int(y + BEZEL + 10)
 SW, SH = W - 2 * BEZEL, H - 2 * BEZEL
 
-svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Green-phosphor terminal: LEITE INDUSTRIES TERMLINK. figlet LUCAS LEITE, then neofetch next to a pixel-art robot: control and automation engineer turned principal software engineer; Elixir, TypeScript, Python, C++, Swift.">
+svg = f"""<svg xmlns="http://www.w3.org/2000/svg" width="{W}" height="{H}" viewBox="0 0 {W} {H}" role="img" aria-label="Green-phosphor terminal: LUCAS CRAFTS LLC TERMLINK. figlet LUCAS LEITE, then neofetch next to a pixel-art hexapod spider robot: mechatronics engineer turned principal software engineer; Elixir, TypeScript, Python, C++, Swift.">
   <defs>
     <filter id="glow" filterUnits="userSpaceOnUse" x="0" y="0" width="{W}" height="{H}">
       <feGaussianBlur stdDeviation="2.2" result="b"/>
